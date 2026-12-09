@@ -1,0 +1,42 @@
+{
+  "warnings": {
+    "missingSignatures": "[melara] Some reasoning_details entries were removed because they were missing signatures.",
+    "inputExamples": "Tool input examples are not supported and were not sent.",
+    "speechLanguage": "Speech takes no language setting. The language comes from the text."
+  },
+  "errors": {
+    "unknown": "The request could not be completed.",
+    "no_credits": "There are no credits available for this request.",
+    "inFlightBudget": "Other active requests have reserved the available budget. Try again after they finish.",
+    "weightExceedsBudget": "This request exceeds the available budget.",
+    "credits_exhausted": "The available credits have been exhausted.",
+    "files_disabled": "File access is disabled for this workspace.",
+    "route_not_allowed": "This API route is not available for this key.",
+    "unauthorized": "The API key is invalid or missing.",
+    "rate_limit_exceeded": "Too many requests. Try again later.",
+    "noChoice": "No choice in response",
+    "noImages": "No images in response",
+    "imageDownload": "The generated image could not be downloaded.",
+    "imageEditing": "Image editing is not supported.",
+    "expectedFunction": "Expected 'function' type.",
+    "expectedFunctionName": "Expected 'function.name' to be a string.",
+    "missingToolCreation": "Tool call at index {index} is missing after creation.",
+    "missingToolMerge": "Tool call at index {index} is missing during merge.",
+    "toolCallIncomplete": "The response ended before a tool call was complete.",
+    "guardrailNames": "Guardrails must be a list of saved guardrail names.",
+    "invalidToolChoice": "Invalid tool choice type: {choice}",
+    "fileUrl": "Only http(s) and data: file URLs are supported by Melara",
+    "fileReference": "Provider file references are not supported by Melara",
+    "audioUrl": "Audio files cannot be provided as URLs. Supply base64-encoded audio data.",
+    "audioFormat": "Unsupported audio format: \"{format}\". Supported formats: {supported}",
+    "toolExecutionDenied": "Tool execution denied",
+    "invalidProviderToolId": "Invalid provider tool ID: \"{id}\". Expected \"<provider>.<tool_name>\".",
+    "responsesInvalidPayload": "Invalid response payload from the Responses API.",
+    "realtimeUnknown": "The Realtime session reported an error.",
+    "realtimeNetwork": "The Realtime client secret request failed due to a network error.",
+    "realtimeClientSecret": "The Realtime client secret request failed with status {status}.",
+    "guardrailBlocked": "This request was blocked by a guardrail.",
+    "noScriptedResponse": "No scripted response remaining for model \"{model}\".",
+    "aborted": "The request was aborted."
+  }
+}

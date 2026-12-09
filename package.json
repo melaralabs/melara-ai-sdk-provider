@@ -1,0 +1,103 @@
+{
+  "name": "@melara/ai-sdk-provider",
+  "version": "0.1.7",
+  "description": "Melara adapter for the Vercel AI SDK: chat, responses, embeddings, images, speech, transcription, realtime, guardrails, and offline testing through the Melara API.",
+  "author": "Melara",
+  "homepage": "https://github.com/melaralabs/melara-ai-sdk-provider#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/melaralabs/melara-ai-sdk-provider.git"
+  },
+  "bugs": {
+    "url": "https://github.com/melaralabs/melara-ai-sdk-provider/issues"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "pnpm": {
+    "overrides": {
+      "glob": ">=10.5.0 <11",
+      "js-yaml": "^3.15.2",
+      "postcss": "^8.5.23",
+      "nanoid@>=3.0.0 <3.3.18": "^3.3.18",
+      "picomatch@>=2.0.0 <2.3.2": "^2.3.2",
+      "picomatch@>=4.0.0 <4.0.4": "^4.0.4",
+      "source-map-js": "^1.2.2",
+      "rollup@>=4.0.0 <4.59.0": "^4.59.0",
+      "vite": "^7.3.5"
+    }
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "pnpm clean && tsup",
+    "prepublishOnly": "pnpm build",
+    "clean": "node -e \"const fs=require('node:fs'); for (const path of ['dist']) fs.rmSync(path,{recursive:true,force:true});\"",
+    "dev": "tsup --watch",
+    "stylecheck": "biome check",
+    "typecheck": "tsc --noEmit",
+    "format": "biome format --write",
+    "test": "pnpm test:node && pnpm test:edge",
+    "test:edge": "vitest --config vitest.edge.config.ts --run",
+    "test:node": "vitest --config vitest.node.config.ts --run"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal/index.d.ts",
+      "import": "./dist/internal/index.js",
+      "default": "./dist/internal/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "dependencies": {
+    "undici": "7.30.0"
+  },
+  "devDependencies": {
+    "@ai-sdk/provider": "4.0.16",
+    "@ai-sdk/provider-utils": "5.0.42",
+    "@ai-sdk/test-server": "2.0.0",
+    "@biomejs/biome": "2.3.7",
+    "@edge-runtime/vm": "5.0.0",
+    "@types/json-schema": "7.0.15",
+    "@types/node": "24.2.0",
+    "ai": "7.0.103",
+    "msw": "2.12.4",
+    "tsup": "8.5.0",
+    "typescript": "5.9.2",
+    "vite-tsconfig-paths": "5.1.4",
+    "vitest": "4.1.11"
+  },
+  "peerDependencies": {
+    "ai": "^7.0.0",
+    "zod": "^3.25.76 || ^4.1.8"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "melara",
+    "ai",
+    "ai-sdk",
+    "provider",
+    "llm"
+  ],
+  "packageManager": "pnpm@10.34.5"
+}
