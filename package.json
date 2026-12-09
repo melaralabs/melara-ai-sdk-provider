@@ -1,6 +1,6 @@
 {
   "name": "@melara/ai-sdk-provider",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Melara adapter for the Vercel AI SDK: chat, responses, embeddings, images, speech, transcription, realtime, guardrails, and offline testing through the Melara API.",
   "author": "Melara",
   "homepage": "https://github.com/melaralabs/melara-ai-sdk-provider#readme",
@@ -26,7 +26,8 @@
       "picomatch@>=4.0.0 <4.0.4": "^4.0.4",
       "source-map-js": "^1.2.2",
       "rollup@>=4.0.0 <4.59.0": "^4.59.0",
-      "vite": "^7.3.5"
+      "undici": "^7.30.5",
+      "vite": "^7.3.8"
     }
   },
   "sideEffects": false,
@@ -68,7 +69,7 @@
     }
   },
   "dependencies": {
-    "undici": "7.30.1"
+    "undici": "^7.30.5"
   },
   "devDependencies": {
     "@ai-sdk/provider": "4.0.16",
@@ -82,8 +83,9 @@
     "msw": "2.12.4",
     "tsup": "8.5.0",
     "typescript": "5.9.2",
+    "vite": "7.3.8",
     "vite-tsconfig-paths": "5.1.4",
-    "vitest": "4.1.11"
+    "vitest": "4.1.12"
   },
   "peerDependencies": {
     "ai": "^7.0.0",
