@@ -1,16 +1,8 @@
 {
   "name": "@melara/ai-sdk-provider",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "description": "Melara adapter for the Vercel AI SDK: chat, responses, embeddings, images, speech, transcription, realtime, guardrails, and offline testing through the Melara API.",
   "author": "Melara",
-  "homepage": "https://github.com/melaralabs/melara-ai-sdk-provider#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/melaralabs/melara-ai-sdk-provider.git"
-  },
-  "bugs": {
-    "url": "https://github.com/melaralabs/melara-ai-sdk-provider/issues"
-  },
   "type": "module",
   "license": "Apache-2.0",
   "publishConfig": {
@@ -26,7 +18,6 @@
       "picomatch@>=4.0.0 <4.0.4": "^4.0.4",
       "source-map-js": "^1.2.2",
       "rollup@>=4.0.0 <4.59.0": "^4.59.0",
-      "undici": "^7.30.5",
       "vite": "^7.3.8"
     }
   },
@@ -68,18 +59,15 @@
       "default": "./dist/testing/index.js"
     }
   },
-  "dependencies": {
-    "undici": "^7.30.5"
-  },
   "devDependencies": {
-    "@ai-sdk/provider": "4.0.16",
-    "@ai-sdk/provider-utils": "5.0.42",
+    "@ai-sdk/provider": "4.0.43",
+    "@ai-sdk/provider-utils": "5.0.99",
     "@ai-sdk/test-server": "2.0.0",
     "@biomejs/biome": "2.3.7",
     "@edge-runtime/vm": "5.0.0",
     "@types/json-schema": "7.0.15",
     "@types/node": "24.2.0",
-    "ai": "7.0.103",
+    "ai": "7.1.20",
     "msw": "2.12.4",
     "tsup": "8.5.0",
     "typescript": "5.9.2",
@@ -88,6 +76,8 @@
     "vitest": "4.1.12"
   },
   "peerDependencies": {
+    "@ai-sdk/provider": "^4.0.0",
+    "@ai-sdk/provider-utils": "^5.0.0",
     "ai": "^7.0.0",
     "zod": "^3.25.76 || ^4.1.8"
   },
@@ -101,5 +91,13 @@
     "provider",
     "llm"
   ],
-  "packageManager": "pnpm@10.34.5"
+  "packageManager": "pnpm@10.34.5",
+  "homepage": "https://github.com/melaralabs/melara-ai-sdk-provider#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/melaralabs/melara-ai-sdk-provider.git"
+  },
+  "bugs": {
+    "url": "https://github.com/melaralabs/melara-ai-sdk-provider/issues"
+  }
 }

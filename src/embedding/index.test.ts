@@ -188,8 +188,8 @@ describe('MelaraEmbeddingModel', () => {
         {
           user: 'test-user-123',
           provider: {
-            order: ['openai'],
-            allow_fallbacks: false,
+            zdr: true,
+            data_collection: 'deny',
           },
         },
       );
@@ -200,8 +200,8 @@ describe('MelaraEmbeddingModel', () => {
 
       expect(capturedRequest?.user).toBe('test-user-123');
       expect(capturedRequest?.provider).toEqual({
-        order: ['openai'],
-        allow_fallbacks: false,
+        zdr: true,
+        data_collection: 'deny',
       });
       expect(capturedRequest?.model).toBe('openai/text-embedding-3-small');
       expect(capturedRequest?.input).toEqual(['test input']);

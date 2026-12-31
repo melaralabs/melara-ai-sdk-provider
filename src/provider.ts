@@ -1,5 +1,14 @@
 import type { ProviderV4 } from '@ai-sdk/provider';
+import type { MelaraDecisionModelId, MelaraDecisionSettings } from './decision';
+import type {
+  MelaraExtractionModelId,
+  MelaraExtractionSettings,
+} from './extraction';
 import type { MelaraRealtimeFactory } from './realtime/melara-realtime-factory';
+import type {
+  MelaraRerankingModelId,
+  MelaraRerankingSettings,
+} from './reranking';
 import type {
   MelaraSpeechModelId,
   MelaraSpeechSettings,
@@ -22,6 +31,8 @@ import type {
   MelaraResponsesModelId,
   MelaraResponsesSettings,
 } from './types/melara-responses-settings';
+import type { SerializableMelaraConfig } from './utils/workflow-serde';
+import type { MelaraVideoModelId, MelaraVideoSettings } from './video';
 
 import {
   loadApiKey,
@@ -29,31 +40,44 @@ import {
   withoutTrailingSlash,
 } from '@ai-sdk/provider-utils';
 import { MelaraChatLanguageModel } from './chat';
+import { MelaraDecisionModel } from './decision';
 import { DEFAULT_BASE_URL } from './defaults';
 import { MelaraEmbeddingModel } from './embedding';
+import { MelaraExtractionModel } from './extraction';
 import { MelaraImageModel } from './image';
 import { createMelaraRealtimeFactory } from './realtime/melara-realtime-factory';
+import { MelaraRerankingModel } from './reranking';
 import { MelaraResponsesLanguageModel } from './responses';
 import { MelaraSpeechModel } from './speech';
 import { MelaraTranscriptionModel } from './transcription';
 import { removeUndefinedEntries } from './utils/remove-undefined';
 import { withUserAgentSuffix } from './utils/with-user-agent-suffix';
+import { sanitizeSerializableHeaders } from './utils/workflow-serde';
 import { VERSION } from './version';
+import { MelaraVideoModel } from './video';
 
 export type {
   MelaraChatModelId,
   MelaraChatSettings,
+  MelaraDecisionModelId,
+  MelaraDecisionSettings,
   MelaraEmbeddingModelId,
   MelaraEmbeddingSettings,
+  MelaraExtractionModelId,
+  MelaraExtractionSettings,
   MelaraImageModelId,
   MelaraImageSettings,
   MelaraRealtimeFactory,
+  MelaraRerankingModelId,
+  MelaraRerankingSettings,
   MelaraResponsesModelId,
   MelaraResponsesSettings,
   MelaraSpeechModelId,
   MelaraSpeechSettings,
   MelaraTranscriptionModelId,
   MelaraTranscriptionSettings,
+  MelaraVideoModelId,
+  MelaraVideoSettings,
 };
 
 export interface MelaraProvider
@@ -97,6 +121,22 @@ export interface MelaraProvider
     modelId: MelaraImageModelId,
     settings?: MelaraImageSettings,
   ): MelaraImageModel;
+  rerankingModel(
+    modelId: MelaraRerankingModelId,
+    settings?: MelaraRerankingSettings,
+  ): MelaraRerankingModel;
+  videoModel(
+    modelId: MelaraVideoModelId,
+    settings?: MelaraVideoSettings,
+  ): MelaraVideoModel;
+  decisionModel(
+    modelId: MelaraDecisionModelId,
+    settings?: MelaraDecisionSettings,
+  ): MelaraDecisionModel;
+  extractionModel(
+    modelId: MelaraExtractionModelId,
+    settings?: MelaraExtractionSettings,
+  ): MelaraExtractionModel;
   /**
    * Experimental Realtime voice and text sessions over the gateway's
    * /v1/realtime. `getToken` runs on a trusted server and returns a
@@ -157,6 +197,15 @@ export function createMelara(
     );
   };
 
+  const cleanedStaticHeaders = sanitizeSerializableHeaders(options.headers);
+  const serializableConfig: SerializableMelaraConfig = {
+    baseURL,
+    ...(options.extraBody && { extraBody: options.extraBody }),
+    ...(options.appName && { appName: options.appName }),
+    ...(options.appUrl && { appUrl: options.appUrl }),
+    ...(cleanedStaticHeaders && { headers: cleanedStaticHeaders }),
+  };
+
   const createChatModel = (
     modelId: MelaraChatModelId,
     settings: MelaraChatSettings = {},
@@ -168,6 +217,7 @@ export function createMelara(
       compatibility,
       fetch: options.fetch,
       extraBody: options.extraBody,
+      serializableConfig: { ...serializableConfig, compatibility },
     });
 
   const createResponsesModel = (
@@ -180,6 +230,7 @@ export function createMelara(
       headers: getHeaders,
       fetch: options.fetch,
       extraBody: options.extraBody,
+      serializableConfig,
     });
 
   const createEmbeddingModel = (
@@ -192,6 +243,7 @@ export function createMelara(
       headers: getHeaders,
       fetch: options.fetch,
       extraBody: options.extraBody,
+      serializableConfig,
     });
 
   const createImageModel = (
@@ -204,6 +256,7 @@ export function createMelara(
       headers: getHeaders,
       fetch: options.fetch,
       extraBody: options.extraBody,
+      serializableConfig,
     });
 
   const audioConfig = {
@@ -211,6 +264,7 @@ export function createMelara(
     headers: getHeaders,
     fetch: options.fetch,
     extraBody: options.extraBody,
+    serializableConfig,
   };
 
   const createSpeechModel = (
@@ -231,6 +285,42 @@ export function createMelara(
       ...audioConfig,
     });
 
+  const createRerankingModel = (
+    modelId: MelaraRerankingModelId,
+    settings: MelaraRerankingSettings = {},
+  ) =>
+    new MelaraRerankingModel(modelId, settings, {
+      provider: 'melara.reranking',
+      ...audioConfig,
+    });
+
+  const createVideoModel = (
+    modelId: MelaraVideoModelId,
+    settings: MelaraVideoSettings = {},
+  ) =>
+    new MelaraVideoModel(modelId, settings, {
+      provider: 'melara.video',
+      ...audioConfig,
+    });
+
+  const createDecisionModel = (
+    modelId: MelaraDecisionModelId,
+    settings: MelaraDecisionSettings = {},
+  ) =>
+    new MelaraDecisionModel(modelId, settings, {
+      provider: 'melara.decision',
+      ...audioConfig,
+    });
+
+  const createExtractionModel = (
+    modelId: MelaraExtractionModelId,
+    settings: MelaraExtractionSettings = {},
+  ) =>
+    new MelaraExtractionModel(modelId, settings, {
+      provider: 'melara.extraction',
+      ...audioConfig,
+    });
+
   const provider = (
     modelId: MelaraChatModelId,
     settings?: MelaraChatSettings,
@@ -244,6 +334,10 @@ export function createMelara(
   provider.imageModel = createImageModel;
   provider.speechModel = createSpeechModel;
   provider.transcriptionModel = createTranscriptionModel;
+  provider.rerankingModel = createRerankingModel;
+  provider.videoModel = createVideoModel;
+  provider.decisionModel = createDecisionModel;
+  provider.extractionModel = createExtractionModel;
   provider.experimental_realtime = createMelaraRealtimeFactory({
     provider: 'melara.realtime',
     baseURL,

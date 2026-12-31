@@ -7,6 +7,10 @@ import type {
   MelaraEmbeddingModelId,
   MelaraEmbeddingSettings,
 } from '../types/melara-embedding-settings';
+import type {
+  SerializableMelaraConfig,
+  SerializedMelaraModel,
+} from '../utils/workflow-serde';
 
 import {
   combineHeaders,
@@ -18,8 +22,15 @@ import {
   melaraFailedResponseHandler,
 } from '../schemas/error-response';
 import { MelaraProviderMetadataSchema } from '../schemas/provider-metadata';
+import { applyMergedProviderRouting } from '../utils/merge-provider-routing';
 import { withRetryRule } from '../utils/retry-rule';
 import { withGuardrails } from '../utils/with-guardrails';
+import {
+  defaultDeserializedConfig,
+  serializeMelaraModel,
+  WORKFLOW_DESERIALIZE,
+  WORKFLOW_SERIALIZE,
+} from '../utils/workflow-serde';
 import { MelaraEmbeddingResponseSchema } from './schemas';
 
 type MelaraEmbeddingConfig = {
@@ -28,6 +39,7 @@ type MelaraEmbeddingConfig = {
   url: (options: { modelId: string; path: string }) => string;
   fetch?: typeof fetch;
   extraBody?: Record<string, unknown>;
+  serializableConfig?: SerializableMelaraConfig;
 };
 
 export class MelaraEmbeddingModel implements EmbeddingModelV4 {
@@ -50,6 +62,26 @@ export class MelaraEmbeddingModel implements EmbeddingModelV4 {
     this.config = config;
   }
 
+  static [WORKFLOW_SERIALIZE](
+    model: MelaraEmbeddingModel,
+  ): SerializedMelaraModel<MelaraEmbeddingSettings> {
+    return serializeMelaraModel({
+      modelId: model.modelId,
+      settings: model.settings,
+      serializableConfig: model.config.serializableConfig,
+    });
+  }
+
+  static [WORKFLOW_DESERIALIZE](
+    data: SerializedMelaraModel<MelaraEmbeddingSettings>,
+  ): MelaraEmbeddingModel {
+    return new MelaraEmbeddingModel(
+      data.modelId,
+      data.settings,
+      defaultDeserializedConfig('melara.embedding', data.config),
+    );
+  }
+
   async doEmbed(options: {
     values: Array<string>;
     abortSignal?: AbortSignal;
@@ -67,15 +99,29 @@ export class MelaraEmbeddingModel implements EmbeddingModelV4 {
   }> {
     const { values, abortSignal, headers, providerOptions } = options;
 
-    const args = {
+    const melaraOptions = (providerOptions?.melara ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const args: Record<string, unknown> = {
       model: this.modelId,
       input: values,
       user: this.settings.user,
+      ...(this.settings.dimensions !== undefined && {
+        dimensions: this.settings.dimensions,
+      }),
       provider: this.settings.provider,
       ...this.config.extraBody,
       ...this.settings.extraBody,
-      ...providerOptions?.melara,
+      ...melaraOptions,
     };
+    applyMergedProviderRouting(
+      args,
+      this.settings.provider,
+      this.config.extraBody?.provider,
+      this.settings.extraBody?.provider,
+      melaraOptions.provider,
+    );
 
     const url = this.config.url({
       path: '/embeddings',

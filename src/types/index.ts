@@ -13,6 +13,7 @@ export * from './melara-chat-settings';
 export * from './melara-embedding-settings';
 export * from './melara-image-settings';
 export * from './melara-responses-settings';
+export * from './melara-server-tools';
 
 export type MelaraProviderOptions = {
   models?: string[];
@@ -25,7 +26,7 @@ export type MelaraProviderOptions = {
     enabled?: boolean;
     exclude?: boolean;
     max_tokens?: number;
-    effort?: 'xhigh' | 'high' | 'medium' | 'low' | 'minimal' | 'none';
+    effort?: 'max' | 'xhigh' | 'high' | 'medium' | 'low' | 'minimal' | 'none';
   };
 
   /**

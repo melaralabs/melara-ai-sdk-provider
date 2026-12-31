@@ -9,6 +9,7 @@ import type {
 import type { ReasoningDetailUnion } from '../schemas/reasoning-details';
 import type {
   ChatCompletionContentPart,
+  ChatCompletionContentPartText,
   MelaraChatCompletionsInput,
 } from '../types/melara-chat-completions-input';
 
@@ -131,10 +132,21 @@ export function convertToMelaraChatMessages(
                     part,
                     defaultMediaType: 'image/jpeg',
                   });
+                  const rawDetail =
+                    part.providerOptions?.melara?.detail ??
+                    part.providerOptions?.melara?.imageDetail;
+                  const detail =
+                    rawDetail === 'auto' ||
+                    rawDetail === 'low' ||
+                    rawDetail === 'high' ||
+                    rawDetail === 'original'
+                      ? rawDetail
+                      : undefined;
                   return {
                     type: 'image_url' as const,
                     image_url: {
                       url,
+                      ...(detail && { detail }),
                     },
                     ...(cacheControl && { cache_control: cacheControl }),
                   };
@@ -145,10 +157,18 @@ export function convertToMelaraChatMessages(
                     part,
                     defaultMediaType: 'video/mp4',
                   });
+                  const rawProcessing =
+                    part.providerOptions?.melara?.videoProcessing ??
+                    part.providerOptions?.melara?.processing;
+                  const processing =
+                    rawProcessing === 'agentic' || rawProcessing === 'static'
+                      ? rawProcessing
+                      : undefined;
                   return {
                     type: 'video_url' as const,
                     video_url: {
                       url,
+                      ...(processing && { processing }),
                     },
                     ...(cacheControl && { cache_control: cacheControl }),
                   };
@@ -218,6 +238,8 @@ export function convertToMelaraChatMessages(
 
       case 'assistant': {
         let text = '';
+        let hasAssistantPartCacheControl = false;
+        const assistantTextParts: ChatCompletionContentPartText[] = [];
         let reasoning = '';
         const toolCalls: Array<{
           id: string;
@@ -229,6 +251,15 @@ export function convertToMelaraChatMessages(
           switch (part.type) {
             case 'text': {
               text += part.text;
+              const partCacheControl = getCacheControl(part.providerOptions);
+              if (partCacheControl) {
+                hasAssistantPartCacheControl = true;
+              }
+              assistantTextParts.push({
+                type: 'text',
+                text: part.text,
+                ...(partCacheControl && { cache_control: partCacheControl }),
+              });
               break;
             }
             case 'tool-call': {
@@ -370,7 +401,9 @@ export function convertToMelaraChatMessages(
 
         messages.push({
           role: 'assistant',
-          content: text || null,
+          content: hasAssistantPartCacheControl
+            ? assistantTextParts
+            : text || null,
           tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
           reasoning: effectiveReasoning,
           reasoning_details: finalReasoningDetails,

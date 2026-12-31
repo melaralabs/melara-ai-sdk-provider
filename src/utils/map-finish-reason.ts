@@ -6,6 +6,7 @@ type UnifiedFinishReason =
   | 'content-filter'
   | 'tool-calls'
   | 'error'
+  | 'interrupted'
   | 'other';
 
 function mapToUnified(
@@ -21,6 +22,8 @@ function mapToUnified(
     case 'function_call':
     case 'tool_calls':
       return 'tool-calls';
+    case 'error':
+      return 'error';
     default:
       return 'other';
   }

@@ -1,15 +1,13 @@
 import type { MelaraSharedSettings } from '..';
 import type {
-  DataCollection,
   Engine,
   IdAutoRouter,
   IdFileParser,
   IdModeration,
   IdResponseHealing,
   IdWeb,
+  MelaraProviderPreferences,
   PdfEngine,
-  ProviderSort,
-  Quantization,
 } from './melara-api-types';
 
 export type MelaraChatModelId = string;
@@ -173,55 +171,7 @@ monitor and detect abuse. Learn more.
   };
 
   /**
-   * Provider routing preferences to control request routing behavior
+   * Request routing constraints and data retention preferences.
    */
-  provider?: {
-    /**
-     * List of provider slugs to try in order (e.g. ["anthropic", "openai"])
-     */
-    order?: string[];
-    /**
-     * Whether to allow backup providers when primary is unavailable (default: true)
-     */
-    allow_fallbacks?: boolean;
-    /**
-     * Only use providers that support all parameters in your request (default: false)
-     */
-    require_parameters?: boolean;
-    /**
-     * Control whether to use providers that may store data
-     */
-    data_collection?: DataCollection;
-    /**
-     * List of provider slugs to allow for this request
-     */
-    only?: string[];
-    /**
-     * List of provider slugs to skip for this request
-     */
-    ignore?: string[];
-    /**
-     * List of quantization levels to filter by (e.g. ["int4", "int8"])
-     */
-    quantizations?: Array<Quantization>;
-    /**
-     * Sort providers by price, throughput, or latency
-     */
-    sort?: ProviderSort;
-    /**
-     * Maximum pricing you want to pay for this request
-     */
-    max_price?: {
-      prompt?: number | string;
-      completion?: number | string;
-      image?: number | string;
-      audio?: number | string;
-      request?: number | string;
-    };
-    /**
-     * Whether to restrict routing to only ZDR (Zero Data Retention) endpoints.
-     * When true, only endpoints that do not retain prompts will be used.
-     */
-    zdr?: boolean;
-  };
+  provider?: MelaraProviderPreferences;
 } & MelaraSharedSettings;

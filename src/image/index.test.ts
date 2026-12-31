@@ -1,6 +1,6 @@
 import type { ImageModelV4CallOptions } from '@ai-sdk/provider';
 
-import { UnsupportedFunctionalityError } from '@ai-sdk/provider';
+import { InvalidArgumentError } from '@ai-sdk/provider';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BASE_URL } from '../defaults';
 import messages from '../locales/en.json';
@@ -31,7 +31,8 @@ function capture(
     calls.push({
       url: String(input),
       init,
-      body: JSON.parse(String(init?.body)),
+      body:
+        init?.body instanceof FormData ? {} : JSON.parse(String(init?.body)),
     });
     return new Response(JSON.stringify(body), {
       status,
@@ -204,7 +205,6 @@ describe('MelaraImageModel', () => {
   });
 
   it.each([
-    { files: [{ type: 'url' as const, url: 'https://example.com/image.png' }] },
     {
       files: [
         { type: 'file' as const, mediaType: 'image/png', data: 'aGVsbG8=' },
@@ -219,12 +219,30 @@ describe('MelaraImageModel', () => {
         },
       ],
     },
-    { mask: { type: 'url' as const, url: 'https://example.com/mask.png' } },
-  ])('rejects image editing before a request', async (editing) => {
+    {
+      files: [{ type: 'url' as const, url: 'data:image/png;base64,AAEC' }],
+    },
+  ])('routes supported image editing inputs to /images/edits', async (editing) => {
+    const { model, calls } = capture();
+    const res = await model.doGenerate({ ...options, ...editing });
+    expect(res.images).toEqual(['aGVsbG8=']);
+    expect(calls[0]?.url).toBe(`${DEFAULT_BASE_URL}/images/edits`);
+  });
+
+  it('rejects remote http image edit urls and url masks before a request', async () => {
     const { model, calls } = capture();
     await expect(
-      model.doGenerate({ ...options, ...editing }),
-    ).rejects.toBeInstanceOf(UnsupportedFunctionalityError);
+      model.doGenerate({
+        ...options,
+        files: [{ type: 'url' as const, url: 'https://example.com/image.png' }],
+      }),
+    ).rejects.toBeInstanceOf(InvalidArgumentError);
+    await expect(
+      model.doGenerate({
+        ...options,
+        mask: { type: 'url' as const, url: 'https://example.com/mask.png' },
+      }),
+    ).rejects.toBeInstanceOf(InvalidArgumentError);
     expect(calls).toHaveLength(0);
   });
 });

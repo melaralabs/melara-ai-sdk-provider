@@ -1,5 +1,8 @@
 import { z } from 'zod/v4';
-import { MelaraErrorResponseSchema } from '../schemas/error-response';
+import {
+  MelaraErrorObjectSchema,
+  MelaraErrorResponseSchema,
+} from '../schemas/error-response';
 import { ImageResponseArraySchema } from '../schemas/image';
 import { ReasoningDetailArraySchema } from '../schemas/reasoning-details';
 
@@ -15,6 +18,27 @@ const MelaraChatCompletionBaseResponseSchema = z
           .object({
             cached_tokens: z.number().nullish(),
             cache_write_tokens: z.number().nullish(),
+            cache_write_tokens_details: z
+              .object({
+                ttl_30m_tokens: z.number().nullish(),
+                ttl_12h_tokens: z.number().nullish(),
+              })
+              .passthrough()
+              .nullish(),
+          })
+          .passthrough()
+          .nullish(),
+        server_tool_use_details: z
+          .object({
+            web_fetch_requests: z.number().nullish(),
+            web_search_requests: z.number().nullish(),
+          })
+          .passthrough()
+          .nullish(),
+        server_tool_use: z
+          .object({
+            web_fetch_requests: z.number().nullish(),
+            web_search_requests: z.number().nullish(),
           })
           .passthrough()
           .nullish(),
@@ -155,6 +179,7 @@ export const MelaraNonStreamChatCompletionResponseSchema = z.union([
             .nullable()
             .optional(),
           finish_reason: z.string().optional().nullable(),
+          error: MelaraErrorObjectSchema.nullish(),
         })
         .passthrough(),
     ),
@@ -279,6 +304,7 @@ export const MelaraStreamChatCompletionChunkSchema = z.union([
               .passthrough()
               .nullish(),
             finish_reason: z.string().nullable().optional(),
+            error: MelaraErrorObjectSchema.nullish(),
             index: z.number().nullish(),
           })
           .passthrough(),

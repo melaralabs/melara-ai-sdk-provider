@@ -1,9 +1,12 @@
 export * from '../chat';
+export * from '../decision';
 export * from '../embedding';
+export * from '../extraction';
 export * from '../image';
 export * from '../realtime/melara-realtime-event-mapper';
 export * from '../realtime/melara-realtime-factory';
 export * from '../realtime/melara-realtime-model';
+export * from '../reranking';
 export * from '../responses';
 export * from '../speech';
 export * from '../transcription';
@@ -12,3 +15,4 @@ export * from '../types/melara-audio-settings';
 export * from '../types/melara-chat-settings';
 export * from '../types/melara-image-settings';
 export * from '../types/melara-responses-settings';
+export * from '../video';

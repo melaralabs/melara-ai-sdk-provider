@@ -85,7 +85,7 @@ describe('a tool call cut off before it was complete', () => {
       { id: 'c1', args: '{"only":"a"}' },
       { id: 'c2', args: '{"only":"b' },
     ]);
-    expect(outcome.inputs).toStrictEqual(['{"only":"a"}']);
+    expect(outcome.inputs).toStrictEqual([]);
     expect(outcome.executed).toStrictEqual([]);
     expect(outcome.finishReason).toBe('error');
   });

@@ -7,6 +7,10 @@ import type {
   MelaraTranscriptionModelId,
   MelaraTranscriptionSettings,
 } from '../types/melara-audio-settings';
+import type {
+  SerializableMelaraConfig,
+  SerializedMelaraModel,
+} from '../utils/workflow-serde';
 
 import {
   combineHeaders,
@@ -15,8 +19,15 @@ import {
   postFormDataToApi,
 } from '@ai-sdk/provider-utils';
 import { melaraFailedResponseHandler } from '../schemas/error-response';
+import { applyMergedProviderRouting } from '../utils/merge-provider-routing';
 import { withRetryRule } from '../utils/retry-rule';
 import { withGuardrails } from '../utils/with-guardrails';
+import {
+  defaultDeserializedConfig,
+  serializeMelaraModel,
+  WORKFLOW_DESERIALIZE,
+  WORKFLOW_SERIALIZE,
+} from '../utils/workflow-serde';
 import { MelaraTranscriptionResponseSchema } from './schemas';
 
 type MelaraTranscriptionConfig = {
@@ -25,6 +36,7 @@ type MelaraTranscriptionConfig = {
   url: (options: { modelId: string; path: string }) => string;
   fetch?: typeof fetch;
   extraBody?: Record<string, unknown>;
+  serializableConfig?: SerializableMelaraConfig;
 };
 
 type TranscriptionResult = Awaited<
@@ -49,16 +61,42 @@ export class MelaraTranscriptionModel implements TranscriptionModelV4 {
     this.config = config;
   }
 
+  static [WORKFLOW_SERIALIZE](
+    model: MelaraTranscriptionModel,
+  ): SerializedMelaraModel<MelaraTranscriptionSettings> {
+    return serializeMelaraModel({
+      modelId: model.modelId,
+      settings: model.settings,
+      serializableConfig: model.config.serializableConfig,
+    });
+  }
+
+  static [WORKFLOW_DESERIALIZE](
+    data: SerializedMelaraModel<MelaraTranscriptionSettings>,
+  ): MelaraTranscriptionModel {
+    return new MelaraTranscriptionModel(
+      data.modelId,
+      data.settings,
+      defaultDeserializedConfig('melara.transcription', data.config),
+    );
+  }
+
   async doGenerate(
     options: TranscriptionModelV4CallOptions,
   ): Promise<TranscriptionResult> {
-    const { audio, mediaType, abortSignal, headers, providerOptions } = options;
-    // Newer releases of `ai` pass this; the spec version built against here
-    // does not declare it yet.
-    const { timestampGranularities } = options as {
-      timestampGranularities?: string[];
-    };
+    const {
+      audio,
+      mediaType,
+      timestampGranularities,
+      abortSignal,
+      headers,
+      providerOptions,
+    } = options;
 
+    const melaraOptions = (providerOptions?.melara ?? {}) as Record<
+      string,
+      unknown
+    >;
     const fields = withGuardrails<Record<string, unknown>>(
       {
         ...(this.settings.user !== undefined && { user: this.settings.user }),
@@ -67,12 +105,18 @@ export class MelaraTranscriptionModel implements TranscriptionModelV4 {
         }),
         ...this.config.extraBody,
         ...this.settings.extraBody,
-        ...providerOptions?.melara,
+        ...melaraOptions,
       },
       this.config.extraBody?.guardrails,
       this.settings.guardrails,
       this.settings.extraBody?.guardrails,
-      providerOptions?.melara?.guardrails,
+      melaraOptions.guardrails,
+    );
+    applyMergedProviderRouting(
+      fields,
+      this.config.extraBody?.provider,
+      this.settings.extraBody?.provider,
+      melaraOptions.provider,
     );
     // Timestamps and speaker labels only come back in `verbose_json`, and some
     // models reject it, so it is asked for only when needed.

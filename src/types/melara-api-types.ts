@@ -79,3 +79,27 @@ export type Quantization =
  * Open enum - accepts known values or any string for forward compatibility.
  */
 export type ProviderSort = 'price' | 'throughput' | 'latency' | (string & {});
+
+export type MelaraPercentileCutoffs = {
+  p50?: number | null;
+  p75?: number | null;
+  p90?: number | null;
+  p99?: number | null;
+};
+
+export type MelaraProviderPreferences = {
+  zdr?: boolean;
+  data_collection?: DataCollection;
+  max_price?: {
+    prompt?: number | string;
+    completion?: number | string;
+    image?: number | string;
+    audio?: number | string;
+    request?: number | string;
+  };
+  quantizations?: Array<Quantization>;
+  require_parameters?: boolean;
+  preferred_max_latency?: number | MelaraPercentileCutoffs;
+  preferred_min_throughput?: number | MelaraPercentileCutoffs;
+  sort?: ProviderSort;
+};

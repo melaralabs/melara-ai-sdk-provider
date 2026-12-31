@@ -19,6 +19,10 @@ import type {
   MelaraResponsesSettings,
 } from '../types/melara-responses-settings';
 import type {
+  SerializableMelaraConfig,
+  SerializedMelaraModel,
+} from '../utils/workflow-serde';
+import type {
   MelaraResponsesAnnotation,
   MelaraResponsesOutputItem,
   MelaraResponsesStreamPayload,
@@ -41,10 +45,17 @@ import {
 } from '../schemas/error-response';
 import { computeTokenUsage, emptyUsage } from '../utils/compute-token-usage';
 import { createFinishReason } from '../utils/map-finish-reason';
+import { applyMergedProviderRouting } from '../utils/merge-provider-routing';
 import { resolveReasoning } from '../utils/resolve-reasoning';
 import { withRetryRule } from '../utils/retry-rule';
 import { withGuardrails } from '../utils/with-guardrails';
 import { withStreamErrorHandling } from '../utils/with-stream-error-handling';
+import {
+  defaultDeserializedConfig,
+  serializeMelaraModel,
+  WORKFLOW_DESERIALIZE,
+  WORKFLOW_SERIALIZE,
+} from '../utils/workflow-serde';
 import { convertToMelaraResponsesInput } from './convert-to-melara-responses-input';
 import {
   MelaraResponsesResultSchema,
@@ -57,6 +68,7 @@ type MelaraResponsesConfig = {
   url: (options: { modelId: string; path: string }) => string;
   fetch?: typeof fetch;
   extraBody?: Record<string, unknown>;
+  serializableConfig?: SerializableMelaraConfig;
 };
 
 export class MelaraResponsesLanguageModel implements LanguageModelV4 {
@@ -80,6 +92,26 @@ export class MelaraResponsesLanguageModel implements LanguageModelV4 {
     this.modelId = modelId;
     this.settings = settings;
     this.config = config;
+  }
+
+  static [WORKFLOW_SERIALIZE](
+    model: MelaraResponsesLanguageModel,
+  ): SerializedMelaraModel<MelaraResponsesSettings> {
+    return serializeMelaraModel({
+      modelId: model.modelId,
+      settings: model.settings,
+      serializableConfig: model.config.serializableConfig,
+    });
+  }
+
+  static [WORKFLOW_DESERIALIZE](
+    data: SerializedMelaraModel<MelaraResponsesSettings>,
+  ): MelaraResponsesLanguageModel {
+    return new MelaraResponsesLanguageModel(
+      data.modelId,
+      data.settings,
+      defaultDeserializedConfig('melara.responses', data.config),
+    );
   }
 
   private getArgs(
@@ -189,6 +221,13 @@ export class MelaraResponsesLanguageModel implements LanguageModelV4 {
         ? { cache_control: cacheControl }
         : {}),
     };
+    applyMergedProviderRouting(
+      merged,
+      this.settings.provider,
+      this.config.extraBody?.provider,
+      this.settings.extraBody?.provider,
+      restMelaraOptions.provider,
+    );
 
     return withGuardrails(
       merged,
@@ -961,14 +1000,26 @@ function mapResponsesProviderTool(
   const provider = tool.id.slice(0, dotIndex);
   const toolName = tool.id.slice(dotIndex + 1);
   const mappedArgs: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(tool.args)) {
+  for (const [key, value] of Object.entries(tool.args ?? {})) {
     if (value !== undefined) {
       mappedArgs[camelToSnake(key)] = camelToSnakeValue(value);
     }
   }
+  const keys = Object.keys(mappedArgs);
+  if (keys.length === 0) {
+    return { type: `${provider}:${toolName}` };
+  }
+  const nested =
+    keys.length === 1 &&
+    keys[0] === 'parameters' &&
+    mappedArgs.parameters !== null &&
+    typeof mappedArgs.parameters === 'object' &&
+    !Array.isArray(mappedArgs.parameters)
+      ? (mappedArgs.parameters as Record<string, unknown>)
+      : mappedArgs;
   return {
     type: `${provider}:${toolName}`,
-    ...mappedArgs,
+    parameters: nested,
   };
 }
 

@@ -113,8 +113,18 @@ export function getMediaType(
 }
 
 export function getBase64FromDataUrl(dataUrl: string): string {
-  const match = dataUrl.match(/^data:[^,]*;base64,(.+)$/i);
-  return match ? match[1]! : dataUrl;
+  if (dataUrl.length < 13 || dataUrl.slice(0, 5).toLowerCase() !== 'data:') {
+    return dataUrl;
+  }
+  const commaIndex = dataUrl.indexOf(',');
+  if (commaIndex === -1) {
+    return dataUrl;
+  }
+  const header = dataUrl.slice(5, commaIndex);
+  if (!header.toLowerCase().endsWith(';base64')) {
+    return dataUrl;
+  }
+  return dataUrl.slice(commaIndex + 1);
 }
 
 export function isHttpImageUrl(url: string): boolean {

@@ -3,7 +3,7 @@ import { createJsonErrorResponseHandler } from '@ai-sdk/provider-utils';
 import { z } from 'zod/v4';
 import messages from '../locales/en.json';
 
-const MelaraErrorObjectSchema = z
+export const MelaraErrorObjectSchema = z
   .object({
     code: z.union([z.string(), z.number()]).nullable().optional().default(null),
     message: z.string().optional().default(messages.errors.unknown),

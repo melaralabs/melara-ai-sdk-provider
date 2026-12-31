@@ -20,6 +20,10 @@ import type {
   MelaraChatModelId,
   MelaraChatSettings,
 } from '../types/melara-chat-settings';
+import type {
+  SerializableMelaraConfig,
+  SerializedMelaraModel,
+} from '../utils/workflow-serde';
 
 import {
   InvalidResponseDataError,
@@ -45,10 +49,17 @@ import {
   createFinishReason,
   mapMelaraFinishReason,
 } from '../utils/map-finish-reason';
+import { applyMergedProviderRouting } from '../utils/merge-provider-routing';
 import { resolveReasoning } from '../utils/resolve-reasoning';
 import { withRetryRule } from '../utils/retry-rule';
 import { withGuardrails } from '../utils/with-guardrails';
 import { withStreamErrorHandling } from '../utils/with-stream-error-handling';
+import {
+  defaultDeserializedConfig,
+  serializeMelaraModel,
+  WORKFLOW_DESERIALIZE,
+  WORKFLOW_SERIALIZE,
+} from '../utils/workflow-serde';
 import { convertToMelaraChatMessages } from './convert-to-melara-chat-messages';
 import {
   getBase64FromDataUrl,
@@ -69,6 +80,7 @@ type MelaraChatConfig = {
   url: (options: { modelId: string; path: string }) => string;
   fetch?: typeof fetch;
   extraBody?: Record<string, unknown>;
+  serializableConfig?: SerializableMelaraConfig;
 };
 
 export class MelaraChatLanguageModel implements LanguageModelV4 {
@@ -95,6 +107,25 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
     this.modelId = modelId;
     this.settings = settings;
     this.config = config;
+  }
+
+  static [WORKFLOW_SERIALIZE](
+    model: MelaraChatLanguageModel,
+  ): SerializedMelaraModel<MelaraChatSettings> {
+    return serializeMelaraModel({
+      modelId: model.modelId,
+      settings: model.settings,
+      serializableConfig: model.config.serializableConfig,
+    });
+  }
+
+  static [WORKFLOW_DESERIALIZE](
+    data: SerializedMelaraModel<MelaraChatSettings>,
+  ): MelaraChatLanguageModel {
+    return new MelaraChatLanguageModel(data.modelId, data.settings, {
+      ...defaultDeserializedConfig('melara.chat', data.config),
+      compatibility: data.config?.compatibility ?? 'strict',
+    });
   }
 
   private getArgs(
@@ -203,6 +234,8 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
             | Record<string, unknown>
             | undefined;
           const eagerInputStreaming = melaraOptions?.eager_input_streaming;
+          const toolCacheControl =
+            melaraOptions?.cache_control ?? melaraOptions?.cacheControl;
 
           if (tool.inputExamples?.length) {
             warnings.push({
@@ -222,6 +255,9 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
             },
             ...(eagerInputStreaming != null && {
               eager_input_streaming: eagerInputStreaming,
+            }),
+            ...(toolCacheControl != null && {
+              cache_control: toolCacheControl,
             }),
           });
         } else if (tool.type === 'provider') {
@@ -286,6 +322,13 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
         ? { cache_control: cacheControl }
         : {}),
     };
+    applyMergedProviderRouting(
+      mergedArgs,
+      this.settings.provider,
+      this.config.extraBody?.provider,
+      this.settings.extraBody?.provider,
+      restMelaraOptions.provider,
+    );
     if (mergedArgs.stream !== undefined) {
       mergedArgs.stream = false;
     }
@@ -335,6 +378,20 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
     if (!choice) {
       throw new NoContentGeneratedError({
         message: messages.errors.noChoice,
+      });
+    }
+
+    if (choice.error != null) {
+      throw new MelaraAPIError({
+        message: messages.errors.unknown,
+        url: this.config.url({
+          path: '/chat/completions',
+          modelId: this.modelId,
+        }),
+        requestBodyValues: args,
+        statusCode: 200,
+        responseHeaders,
+        data: { error: choice.error },
       });
     }
 
@@ -639,6 +696,13 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
         ? { cache_control: cacheControl }
         : {}),
     };
+    applyMergedProviderRouting(
+      mergedArgs,
+      this.settings.provider,
+      this.config.extraBody?.provider,
+      this.settings.extraBody?.provider,
+      restMelaraOptions.provider,
+    );
     if (mergedArgs.stream !== undefined) {
       mergedArgs.stream = false;
     }
@@ -683,6 +747,7 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
 
     const toolCalls: Array<{
       id: string;
+      providerId?: string;
       type: 'function';
       function: {
         name: string;
@@ -691,6 +756,7 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
       inputStarted: boolean;
       sent: boolean;
     }> = [];
+    const toolCallSlotByIndex = new Map<number, number>();
 
     // Track seen tool call IDs to ensure uniqueness. Some providers
     // return empty, null, or duplicate IDs for parallel tool calls.
@@ -698,6 +764,7 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
 
     let finishReason: LanguageModelV4FinishReason = createFinishReason('other');
     let receivedFinishReason = false;
+    let receivedUsage = false;
     let hasStreamError = false;
     const usage: LanguageModelV4Usage = {
       inputTokens: {
@@ -804,6 +871,7 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
             }
 
             if (value.usage != null) {
+              receivedUsage = true;
               const computed = computeTokenUsage(value.usage);
               Object.assign(usage.inputTokens, computed.inputTokens);
               Object.assign(usage.outputTokens, computed.outputTokens);
@@ -844,6 +912,22 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
             }
 
             const choice = value.choices?.[0];
+
+            if (choice?.error != null) {
+              hasStreamError = true;
+              finishReason = createFinishReason('error');
+              controller.enqueue({
+                type: 'error',
+                error: new MelaraAPIError({
+                  message: messages.errors.unknown,
+                  url: requestUrl,
+                  requestBodyValues: args,
+                  statusCode: 200,
+                  data: { error: choice.error },
+                }),
+              });
+              return;
+            }
 
             if (choice?.finish_reason != null) {
               receivedFinishReason = true;
@@ -895,14 +979,21 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
                     !lastDetail?.id ||
                     !detail.id ||
                     lastDetail.id === detail.id;
-                  if (lastDetail?.type === ReasoningDetailType.Text && sameId) {
+                  if (
+                    lastDetail?.type === ReasoningDetailType.Text &&
+                    sameId &&
+                    !lastDetail.signature
+                  ) {
                     lastDetail.text =
                       (lastDetail.text || '') + (detail.text || '');
 
-                    lastDetail.signature =
-                      lastDetail.signature || detail.signature;
+                    if (!lastDetail.signature && detail.signature) {
+                      lastDetail.signature = detail.signature;
+                    }
 
-                    lastDetail.format = lastDetail.format || detail.format;
+                    if (!lastDetail.format && detail.format) {
+                      lastDetail.format = detail.format;
+                    }
                   } else {
                     accumulatedReasoningDetails.push({ ...detail });
                   }
@@ -918,7 +1009,9 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
                     lastDetail.summary =
                       (lastDetail.summary || '') + (detail.summary || '');
 
-                    lastDetail.format = lastDetail.format || detail.format;
+                    if (!lastDetail.format && detail.format) {
+                      lastDetail.format = detail.format;
+                    }
                   } else {
                     accumulatedReasoningDetails.push({ ...detail });
                   }
@@ -1079,11 +1172,38 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
               }
 
               for (const toolCallDelta of delta.tool_calls) {
-                const index =
-                  toolCallDelta.index ??
-                  (toolCalls.length > 0 ? toolCalls.length - 1 : 0);
+                const rawIndex = toolCallDelta.index;
+                let slot: number;
+                if (rawIndex != null) {
+                  const existingSlot = toolCallSlotByIndex.get(rawIndex);
+                  const existing =
+                    existingSlot != null ? toolCalls[existingSlot] : undefined;
+                  const startsNewCallAtIndex =
+                    existing != null &&
+                    toolCallDelta.id != null &&
+                    toolCallDelta.id !== '' &&
+                    existing.providerId != null &&
+                    toolCallDelta.id !== existing.providerId;
+                  if (existingSlot == null || startsNewCallAtIndex) {
+                    slot = toolCalls.length;
+                    toolCallSlotByIndex.set(rawIndex, slot);
+                  } else {
+                    slot = existingSlot;
+                  }
+                } else if (
+                  toolCallDelta.id != null &&
+                  toolCallDelta.id !== '' &&
+                  toolCallDelta.function?.name != null &&
+                  (toolCalls.length === 0 ||
+                    toolCalls[toolCalls.length - 1]?.providerId !==
+                      toolCallDelta.id)
+                ) {
+                  slot = toolCalls.length;
+                } else {
+                  slot = toolCalls.length > 0 ? toolCalls.length - 1 : 0;
+                }
 
-                if (toolCalls[index] == null) {
+                if (toolCalls[slot] == null) {
                   if (
                     toolCallDelta.type !== undefined &&
                     toolCallDelta.type !== 'function'
@@ -1101,107 +1221,62 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
                     });
                   }
 
-                  // Ensure the tool call ID is non-empty and unique.
-                  // Some providers return empty, null, or duplicate IDs
-                  // for parallel tool calls.
-                  let toolCallId = toolCallDelta.id ?? '';
+                  const providerId = toolCallDelta.id || undefined;
+                  let toolCallId = providerId ?? '';
                   if (!toolCallId || seenToolCallIds.has(toolCallId)) {
                     toolCallId = generateId();
                   }
                   seenToolCallIds.add(toolCallId);
 
-                  toolCalls[index] = {
+                  const initialArguments =
+                    toolCallDelta.function.arguments ?? '';
+                  toolCalls[slot] = {
                     id: toolCallId,
+                    ...(providerId !== undefined ? { providerId } : {}),
                     type: 'function',
                     function: {
                       name: toolCallDelta.function.name,
-                      arguments: toolCallDelta.function.arguments ?? '',
+                      arguments: initialArguments,
                     },
-                    inputStarted: false,
+                    inputStarted: true,
                     sent: false,
                   };
 
-                  const toolCall = toolCalls[index];
+                  controller.enqueue({
+                    type: 'tool-input-start',
+                    id: toolCallId,
+                    toolName: toolCallDelta.function.name,
+                  });
 
-                  if (toolCall == null) {
-                    throw new InvalidResponseDataError({
-                      data: { index, toolCallsLength: toolCalls.length },
-                      message: messages.errors.missingToolCreation.replace(
-                        '{index}',
-                        String(index),
-                      ),
-                    });
-                  }
-
-                  // check if tool call is complete (some providers send the full tool call in one chunk)
-                  if (
-                    toolCall.function?.name != null &&
-                    toolCall.function?.arguments != null &&
-                    isParsableJson(toolCall.function.arguments)
-                  ) {
-                    toolCall.inputStarted = true;
-
-                    controller.enqueue({
-                      type: 'tool-input-start',
-                      id: toolCall.id,
-                      toolName: toolCall.function.name,
-                    });
-
-                    // send delta
+                  if (initialArguments) {
                     controller.enqueue({
                       type: 'tool-input-delta',
-                      id: toolCall.id,
-                      delta: toolCall.function.arguments,
+                      id: toolCallId,
+                      delta: initialArguments,
                     });
-
-                    controller.enqueue({
-                      type: 'tool-input-end',
-                      id: toolCall.id,
-                    });
-
-                    // send tool call
-                    // Only attach reasoning_details to the first tool call to avoid
-                    // duplicating thinking blocks for parallel tool calls (Claude)
-                    controller.enqueue({
-                      type: 'tool-call',
-                      toolCallId: toolCall.id,
-                      toolName: toolCall.function.name,
-                      input: toolCall.function.arguments,
-                      providerMetadata: !reasoningDetailsAttachedToToolCall
-                        ? {
-                            melara: {
-                              reasoning_details: accumulatedReasoningDetails,
-                            },
-                          }
-                        : undefined,
-                    });
-
-                    reasoningDetailsAttachedToToolCall = true;
-                    toolCall.sent = true;
                   }
 
                   continue;
                 }
 
-                // existing tool call, merge
-                const toolCall = toolCalls[index];
+                const toolCall = toolCalls[slot];
 
                 if (toolCall == null) {
                   throw new InvalidResponseDataError({
                     data: {
-                      index,
+                      index: slot,
                       toolCallsLength: toolCalls.length,
                       toolCallDelta,
                     },
                     message: messages.errors.missingToolMerge.replace(
                       '{index}',
-                      String(index),
+                      String(slot),
                     ),
                   });
                 }
 
-                if (toolCall.sent) {
-                  continue;
+                if (!toolCall.providerId && toolCallDelta.id) {
+                  toolCall.providerId = toolCallDelta.id;
                 }
 
                 if (!toolCall.inputStarted) {
@@ -1221,54 +1296,14 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
                   }
                 }
 
-                if (toolCallDelta.function?.arguments != null) {
-                  toolCall.function.arguments +=
-                    toolCallDelta.function?.arguments ?? '';
-                }
-
-                controller.enqueue({
-                  type: 'tool-input-delta',
-                  id: toolCall.id,
-                  delta: toolCallDelta.function.arguments ?? '',
-                });
-
-                // check if tool call is complete. Skip if already sent so
-                // that trailing-whitespace or other no-op deltas after a
-                // complete tool call don't trigger a duplicate `tool-call`
-                // event with the same toolCallId. JSON.parse accepts trailing
-                // whitespace, so `'{...}'` and `'{...} '` are both parsable
-                // and the merge path would otherwise re-emit on each chunk.
-                if (
-                  !toolCall.sent &&
-                  toolCall.function?.name != null &&
-                  toolCall.function?.arguments != null &&
-                  isParsableJson(toolCall.function.arguments)
-                ) {
-                  // Emit tool-input-end before tool-call to complete the
-                  // tool-input lifecycle (start → delta... → end → call).
+                const deltaArguments = toolCallDelta.function?.arguments;
+                if (deltaArguments != null && deltaArguments !== '') {
+                  toolCall.function.arguments += deltaArguments;
                   controller.enqueue({
-                    type: 'tool-input-end',
+                    type: 'tool-input-delta',
                     id: toolCall.id,
+                    delta: deltaArguments,
                   });
-
-                  // Only attach reasoning_details to the first tool call to avoid
-                  // duplicating thinking blocks for parallel tool calls (Claude)
-                  controller.enqueue({
-                    type: 'tool-call',
-                    toolCallId: toolCall.id,
-                    toolName: toolCall.function.name,
-                    input: toolCall.function.arguments,
-                    providerMetadata: !reasoningDetailsAttachedToToolCall
-                      ? {
-                          melara: {
-                            reasoning_details: accumulatedReasoningDetails,
-                          },
-                        }
-                      : undefined,
-                  });
-
-                  reasoningDetailsAttachedToToolCall = true;
-                  toolCall.sent = true;
                 }
               }
             }
@@ -1317,7 +1352,14 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
 
             const cutToolCall =
               !receivedFinishReason &&
-              toolCalls.some((toolCall) => toolCall && !toolCall.sent);
+              toolCalls.some(
+                (toolCall) =>
+                  toolCall &&
+                  !toolCall.sent &&
+                  (toolCall.function.arguments.trim() === '' ||
+                    (!receivedUsage &&
+                      !isParsableJson(toolCall.function.arguments))),
+              );
             if (cutToolCall && finishReason.unified !== 'error') {
               finishReason = createFinishReason('error');
               controller.enqueue({
@@ -1335,53 +1377,55 @@ export class MelaraChatLanguageModel implements LanguageModelV4 {
               finishReason = createFinishReason('tool-calls', finishReason.raw);
             }
 
-            // Forward any unsent tool calls if finish reason is 'tool-calls'
-            if (finishReason.unified === 'tool-calls') {
+            if (
+              finishReason.unified === 'tool-calls' ||
+              finishReason.unified === 'stop'
+            ) {
               for (const toolCall of toolCalls) {
-                if (toolCall && !toolCall.sent) {
-                  const input = toolCall.function.arguments.trim() || '{}';
-
-                  // Emit the full tool-input lifecycle for unsent tool calls.
-                  // If inputStarted is false, the tool call was never partially
-                  // streamed , emit start + delta + end.
-                  // If inputStarted is true, start and deltas were already
-                  // emitted during streaming , only emit end.
-                  if (!toolCall.inputStarted) {
-                    controller.enqueue({
-                      type: 'tool-input-start',
-                      id: toolCall.id,
-                      toolName: toolCall.function.name,
-                    });
-                    controller.enqueue({
-                      type: 'tool-input-delta',
-                      id: toolCall.id,
-                      delta: input,
-                    });
-                  }
-
-                  controller.enqueue({
-                    type: 'tool-input-end',
-                    id: toolCall.id,
-                  });
-
-                  // Only attach reasoning_details to the first tool call to avoid
-                  // duplicating thinking blocks for parallel tool calls (Claude)
-                  controller.enqueue({
-                    type: 'tool-call',
-                    toolCallId: toolCall.id,
-                    toolName: toolCall.function.name,
-                    input,
-                    providerMetadata: !reasoningDetailsAttachedToToolCall
-                      ? {
-                          melara: {
-                            reasoning_details: accumulatedReasoningDetails,
-                          },
-                        }
-                      : undefined,
-                  });
-                  reasoningDetailsAttachedToToolCall = true;
-                  toolCall.sent = true;
+                if (
+                  !toolCall ||
+                  toolCall.sent ||
+                  (finishReason.unified === 'stop' &&
+                    toolCall.function.arguments.trim() !== '' &&
+                    !isParsableJson(toolCall.function.arguments))
+                ) {
+                  continue;
                 }
+                const input = toolCall.function.arguments.trim() || '{}';
+
+                if (!toolCall.inputStarted) {
+                  controller.enqueue({
+                    type: 'tool-input-start',
+                    id: toolCall.id,
+                    toolName: toolCall.function.name,
+                  });
+                  controller.enqueue({
+                    type: 'tool-input-delta',
+                    id: toolCall.id,
+                    delta: input,
+                  });
+                }
+
+                controller.enqueue({
+                  type: 'tool-input-end',
+                  id: toolCall.id,
+                });
+
+                controller.enqueue({
+                  type: 'tool-call',
+                  toolCallId: toolCall.id,
+                  toolName: toolCall.function.name,
+                  input,
+                  providerMetadata: !reasoningDetailsAttachedToToolCall
+                    ? {
+                        melara: {
+                          reasoning_details: accumulatedReasoningDetails,
+                        },
+                      }
+                    : undefined,
+                });
+                reasoningDetailsAttachedToToolCall = true;
+                toolCall.sent = true;
               }
             }
 
@@ -1500,15 +1544,28 @@ function mapProviderTool(
   const apiToolType = `${provider}:${toolName}`;
 
   const mappedArgs: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(tool.args)) {
+  for (const [key, value] of Object.entries(tool.args ?? {})) {
     if (value !== undefined) {
       mappedArgs[camelToSnake(key)] = camelToSnakeValue(value);
     }
   }
 
+  const keys = Object.keys(mappedArgs);
+  if (keys.length === 0) {
+    return { type: apiToolType };
+  }
+  const nested =
+    keys.length === 1 &&
+    keys[0] === 'parameters' &&
+    mappedArgs.parameters !== null &&
+    typeof mappedArgs.parameters === 'object' &&
+    !Array.isArray(mappedArgs.parameters)
+      ? (mappedArgs.parameters as Record<string, unknown>)
+      : mappedArgs;
+
   return {
     type: apiToolType,
-    ...mappedArgs,
+    parameters: nested,
   };
 }
 

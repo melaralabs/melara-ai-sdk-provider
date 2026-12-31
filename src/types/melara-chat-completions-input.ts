@@ -44,6 +44,7 @@ export interface ChatCompletionContentPartImage {
   type: 'image_url';
   image_url: {
     url: string;
+    detail?: 'auto' | 'low' | 'high' | 'original';
   };
   cache_control?: MelaraCacheControl;
 }
@@ -59,6 +60,7 @@ export interface ChatCompletionContentPartVideo {
   type: 'video_url';
   video_url: {
     url: string;
+    processing?: 'agentic' | 'static';
   };
   cache_control?: MelaraCacheControl;
 }
@@ -88,7 +90,7 @@ export interface ChatCompletionContentPartInputAudio {
 
 export interface ChatCompletionAssistantMessageParam {
   role: 'assistant';
-  content?: string | null;
+  content?: string | Array<ChatCompletionContentPartText> | null;
   reasoning?: string | null;
   reasoning_details?: ReasoningDetailUnion[];
   annotations?: FileAnnotation[];

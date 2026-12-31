@@ -3,11 +3,13 @@ import { z } from 'zod/v4';
 export const MelaraImageResponseSchema = z
   .object({
     created: z.number().optional(),
+    expires_at: z.number().nullish(),
     data: z.array(
       z
         .object({
           b64_json: z.string().nullish(),
           url: z.string().nullish(),
+          media_type: z.string().nullish(),
         })
         .passthrough(),
     ),

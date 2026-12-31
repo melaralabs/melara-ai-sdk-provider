@@ -10,6 +10,20 @@ export const MelaraResponsesUsageSchema = z
       .object({
         cached_tokens: z.number().nullish(),
         cache_write_tokens: z.number().nullish(),
+        cache_write_tokens_details: z
+          .object({
+            ttl_30m_tokens: z.number().nullish(),
+            ttl_12h_tokens: z.number().nullish(),
+          })
+          .passthrough()
+          .nullish(),
+      })
+      .passthrough()
+      .nullish(),
+    server_tool_use_details: z
+      .object({
+        web_fetch_requests: z.number().nullish(),
+        web_search_requests: z.number().nullish(),
       })
       .passthrough()
       .nullish(),

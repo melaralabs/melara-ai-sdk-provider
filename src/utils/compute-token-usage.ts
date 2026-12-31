@@ -6,6 +6,18 @@ interface UsageData {
   prompt_tokens_details?: {
     cached_tokens?: number | null;
     cache_write_tokens?: number | null;
+    cache_write_tokens_details?: {
+      ttl_30m_tokens?: number | null;
+      ttl_12h_tokens?: number | null;
+    } | null;
+  } | null;
+  server_tool_use_details?: {
+    web_fetch_requests?: number | null;
+    web_search_requests?: number | null;
+  } | null;
+  server_tool_use?: {
+    web_fetch_requests?: number | null;
+    web_search_requests?: number | null;
   } | null;
   completion_tokens_details?: {
     reasoning_tokens?: number | null;

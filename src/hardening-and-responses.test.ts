@@ -326,7 +326,9 @@ describe('@melara/ai-sdk-provider Wave 1 and Wave 2 hardening', () => {
     expect(capturedBody?.tools).toEqual([
       {
         type: 'melara:web_search',
-        search_filter: { max_results: 3 },
+        parameters: {
+          search_filter: { max_results: 3 },
+        },
       },
     ]);
 
