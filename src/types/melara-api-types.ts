@@ -88,7 +88,8 @@ export type MelaraPercentileCutoffs = {
 };
 
 export type MelaraProviderPreferences = {
-  zdr?: boolean;
+  zdr?: boolean | 'verified';
+  verified_zdr?: boolean;
   data_collection?: DataCollection;
   max_price?: {
     prompt?: number | string;

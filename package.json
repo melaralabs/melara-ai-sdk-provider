@@ -1,6 +1,6 @@
 {
   "name": "@melara/ai-sdk-provider",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Melara adapter for the Vercel AI SDK: chat, responses, embeddings, images, speech, transcription, realtime, guardrails, and offline testing through the Melara API.",
   "author": "Melara",
   "type": "module",

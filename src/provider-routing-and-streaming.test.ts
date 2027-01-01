@@ -204,6 +204,118 @@ describe('provider routing merge preserves ZDR and precedence', () => {
       require_parameters: true,
     });
   });
+
+  it('preserves verified_zdr and zdr: "verified" precedence across models', async () => {
+    const bodies: Record<string, Record<string, unknown>> = {};
+    const fetch: typeof globalThis.fetch = async (url, init) => {
+      const target = String(url);
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+        string,
+        unknown
+      >;
+      if (target.endsWith('/chat/completions')) {
+        bodies.chat = body;
+        return Response.json({
+          id: 'c1',
+          model: 'm',
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'ok' },
+              finish_reason: 'stop',
+            },
+          ],
+        });
+      }
+      if (target.endsWith('/responses')) {
+        bodies.responses = body;
+        return Response.json({
+          id: 'r1',
+          model: 'm',
+          status: 'completed',
+          output: [],
+        });
+      }
+      if (target.endsWith('/images/generations')) {
+        bodies.image = body;
+        return Response.json({ data: [{ b64_json: 'AAAA' }] });
+      }
+      bodies.embedding = body;
+      return Response.json({
+        object: 'list',
+        model: 'm',
+        data: [{ object: 'embedding', index: 0, embedding: [0.1, 0.2] }],
+      });
+    };
+
+    const provider = createMelara({
+      apiKey: 'test',
+      fetch,
+      extraBody: { provider: { require_parameters: true } },
+    });
+
+    await provider
+      .chat('m', {
+        provider: { zdr: 'verified', data_collection: 'deny' },
+        extraBody: { provider: { sort: 'latency' } },
+      })
+      .doGenerate({
+        prompt: PROMPT,
+        providerOptions: {
+          melara: { provider: { verified_zdr: true, sort: 'price' } },
+        },
+      });
+
+    await provider
+      .responses('m', { provider: { verified_zdr: true } })
+      .doGenerate({
+        prompt: PROMPT,
+        providerOptions: { melara: { provider: { zdr: 'verified' } } },
+      });
+
+    await provider
+      .imageModel('m', { provider: { zdr: 'verified' } })
+      .doGenerate({
+        prompt: 'draw',
+        n: 1,
+        size: undefined,
+        aspectRatio: undefined,
+        seed: undefined,
+        files: undefined,
+        mask: undefined,
+        providerOptions: { melara: { provider: { verified_zdr: true } } },
+      });
+
+    await provider
+      .textEmbeddingModel('m', { provider: { verified_zdr: true } })
+      .doEmbed({
+        values: ['hello'],
+        providerOptions: { melara: { provider: { zdr: 'verified' } } },
+      });
+
+    expect(bodies.chat?.provider).toEqual({
+      zdr: 'verified',
+      verified_zdr: true,
+      data_collection: 'deny',
+      require_parameters: true,
+      sort: 'price',
+    });
+    expect(bodies.responses?.provider).toEqual({
+      verified_zdr: true,
+      require_parameters: true,
+      zdr: 'verified',
+    });
+    expect(bodies.image?.provider).toEqual({
+      zdr: 'verified',
+      require_parameters: true,
+      verified_zdr: true,
+    });
+    expect(bodies.embedding?.provider).toEqual({
+      verified_zdr: true,
+      require_parameters: true,
+      zdr: 'verified',
+    });
+  });
 });
 
 describe('stream error handling, finish reasons, base64 extraction, and reasoning accumulation', () => {

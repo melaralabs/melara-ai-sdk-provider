@@ -41,7 +41,7 @@ describe('Wave 2 AI SDK v4 parity', () => {
         'X-Custom-Trace': 'trace-1',
       },
       extraBody: {
-        provider: { zdr: true },
+        provider: { zdr: 'verified', verified_zdr: true },
         guardrails: ['strict'],
         api_key: 'sk-body-secret',
         nested: { access_token: 'sk-nested-secret', keep: 'yes' },
@@ -50,7 +50,7 @@ describe('Wave 2 AI SDK v4 parity', () => {
     });
     const chat = provider.chat('model-a', {
       user: 'u1',
-      provider: { zdr: true },
+      provider: { zdr: 'verified', verified_zdr: true },
     });
     const serialized = MelaraChatLanguageModel[WORKFLOW_SERIALIZE](chat);
     const dumped = JSON.stringify(serialized);
@@ -78,12 +78,12 @@ describe('Wave 2 AI SDK v4 parity', () => {
       modelId: 'model-a',
       settings: {
         user: 'u1',
-        provider: { zdr: true },
+        provider: { zdr: 'verified', verified_zdr: true },
       },
       config: {
         baseURL: 'https://custom.melara.example/api/v1',
         extraBody: {
-          provider: { zdr: true },
+          provider: { zdr: 'verified', verified_zdr: true },
           guardrails: ['strict'],
           nested: { keep: 'yes' },
         },
@@ -98,7 +98,10 @@ describe('Wave 2 AI SDK v4 parity', () => {
     });
     const restored = MelaraChatLanguageModel[WORKFLOW_DESERIALIZE](serialized);
     expect(restored.modelId).toBe('model-a');
-    expect(restored.settings.provider).toEqual({ zdr: true });
+    expect(restored.settings.provider).toEqual({
+      zdr: 'verified',
+      verified_zdr: true,
+    });
 
     const prevKey = process.env.MELARA_API_KEY;
     process.env.MELARA_API_KEY = 'sk-env-restored';
